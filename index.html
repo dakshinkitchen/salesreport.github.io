@@ -1,0 +1,338 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Restaurant Daily Sales Report</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body class="bg-gray-100 font-sans">
+    <div class="container mx-auto p-4 max-w-4xl">
+        <h1 class="text-2xl font-bold text-center mb-6">Daily Sales Report - Dakshin Kitchen & The New Ice Age</h1>
+        
+        <!-- Dakshin Kitchen Section -->
+        <div class="bg-white p-6 rounded-lg shadow-md mb-6">
+            <h2 class="text-lg font-semibold mb-4">Dakshin Kitchen - Sales and Purchases</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Cash Sales (INR):</label>
+                    <input type="number" id="dkCashSales" step="0.01" min="0" class="mt-1 block w-full border border-gray-300 rounded-md p-2" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Card Sales (INR):</label>
+                    <input type="number" id="dkCardSales" step="0.01" min="0" class="mt-1 block w-full border border-gray-300 rounded-md p-2" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">UPI Sales (INR):</label>
+                    <input type="number" id="dkUpiSales" step="0.01" min="0" class="mt-1 block w-full border border-gray-300 rounded-md p-2" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Cash Purchases (INR):</label>
+                    <input type="number" id="dkCashPurchases" step="0.01" min="0" class="mt-1 block w-full border border-gray-300 rounded-md p-2" required>
+                </div>
+            </div>
+        </div>
+
+        <!-- The New Ice Age Section -->
+        <div class="bg-white p-6 rounded-lg shadow-md mb-6">
+            <h2 class="text-lg font-semibold mb-4">The New Ice Age - Sales and Purchases</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Cash Sales (INR):</label>
+                    <input type="number" id="tniaCashSales" step="0.01" min="0" class="mt-1 block w-full border border-gray-300 rounded-md p-2" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Card Sales (INR):</label>
+                    <input type="number" id="tniaCardSales" step="0.01" min="0" class="mt-1 block w-full border border-gray-300 rounded-md p-2" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">UPI Sales (INR):</label>
+                    <input type="number" id="tniaUpiSales" step="0.01" min="0" class="mt-1 block w-full border border-gray-300 rounded-md p-2" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Cash Purchases (INR):</label>
+                    <input type="number" id="tniaCashPurchases" step="0.01" min="0" class="mt-1 block w-full border border-gray-300 rounded-md p-2" required>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex space-x-4 mb-6">
+            <button onclick="generateReport()" class="w-full bg-blue-600 text-white py-2 rounded-md hover:bg-blue-700">Generate Report</button>
+            <button onclick="resetForm()" class="w-full bg-gray-600 text-white py-2 rounded-md hover:bg-gray-700">Reset Form</button>
+        </div>
+
+        <div id="report" class="mt-6 bg-white p-6 rounded-lg shadow-md hidden">
+            <h2 class="text-lg font-semibold mb-4">Sales Report</h2>
+            <pre id="reportContent" class="text-sm whitespace-pre-wrap mb-4"></pre>
+            <canvas id="salesChart" class="max-w-md mx-auto"></canvas>
+            <button onclick="downloadReport()" class="mt-4 bg-green-600 text-white py-2 px-4 rounded-md hover:bg-green-700">Download Report (PDF)</button>
+        </div>
+    </div>
+
+    <script>
+        let chartInstance = null;
+        const { jsPDF } = window.jspdf;
+
+        function generateReport() {
+            // Get Dakshin Kitchen inputs
+            const dkCashSales = parseFloat(document.getElementById('dkCashSales').value) || 0;
+            const dkCardSales = parseFloat(document.getElementById('dkCardSales').value) || 0;
+            const dkUpiSales = parseFloat(document.getElementById('dkUpiSales').value) || 0;
+            const dkCashPurchases = parseFloat(document.getElementById('dkCashPurchases').value) || 0;
+
+            // Get The New Ice Age inputs
+            const tniaCashSales = parseFloat(document.getElementById('tniaCashSales').value) || 0;
+            const tniaCardSales = parseFloat(document.getElementById('tniaCardSales').value) || 0;
+            const tniaUpiSales = parseFloat(document.getElementById('tniaUpiSales').value) || 0;
+            const tniaCashPurchases = parseFloat(document.getElementById('tniaCashPurchases').value) || 0;
+
+            // Calculate totals for Dakshin Kitchen
+            const dkTotalSales = dkCashSales + dkCardSales + dkUpiSales;
+            const dkNetCash = dkCashSales - dkCashPurchases;
+
+            // Calculate totals for The New Ice Age
+            const tniaTotalSales = tniaCashSales + tniaCardSales + tniaUpiSales;
+            const tniaNetCash = tniaCashSales - tniaCashPurchases;
+
+            // Calculate overall totals
+            const totalSales = dkTotalSales + tniaTotalSales;
+            const totalCashSales = dkCashSales + tniaCashSales;
+            const totalCardSales = dkCardSales + tniaCardSales;
+            const totalUpiSales = dkUpiSales + tniaUpiSales;
+            const totalNetCash = dkNetCash + tniaNetCash;
+
+            // Get current date
+            const today = new Date().toISOString().split('T')[0];
+
+            // Generate report content for display (markdown-like for <pre> tag)
+            const report = `Daily Sales Report - ${today}\n\n` +
+                          `Dakshin Kitchen\n` +
+                          `  Sales Summary\n` +
+                          `    Total Sales: ₹${dkTotalSales.toFixed(2)}\n` +
+                          `      Cash: ₹${dkCashSales.toFixed(2)}\n` +
+                          `      Card: ₹${dkCardSales.toFixed(2)}\n` +
+                          `      UPI: ₹${dkUpiSales.toFixed(2)}\n` +
+                          `  Cash Reconciliation\n` +
+                          `    Cash Sales: ₹${dkCashSales.toFixed(2)}\n` +
+                          `    Cash Purchases: ₹${dkCashPurchases.toFixed(2)}\n` +
+                          `    Net Cash to Owner: ₹${dkNetCash.toFixed(2)}\n\n` +
+                          `The New Ice Age\n` +
+                          `  Sales Summary\n` +
+                          `    Total Sales: ₹${tniaTotalSales.toFixed(2)}\n` +
+                          `      Cash: ₹${tniaCashSales.toFixed(2)}\n` +
+                          `      Card: ₹${tniaCardSales.toFixed(2)}\n` +
+                          `      UPI: ₹${tniaUpiSales.toFixed(2)}\n` +
+                          `  Cash Reconciliation\n` +
+                          `    Cash Sales: ₹${tniaCashSales.toFixed(2)}\n` +
+                          `    Cash Purchases: ₹${tniaCashPurchases.toFixed(2)}\n` +
+                          `    Net Cash to Owner: ₹${tniaNetCash.toFixed(2)}\n\n` +
+                          `Overall Sales Summary\n` +
+                          `  Total Combined Sales: ₹${totalSales.toFixed(2)}\n` +
+                          `    Cash: ₹${totalCashSales.toFixed(2)}\n` +
+                          `    Card: ₹${totalCardSales.toFixed(2)}\n` +
+                          `    UPI: ₹${totalUpiSales.toFixed(2)}\n` +
+                          `  Total Net Cash to Owner: ₹${totalNetCash.toFixed(2)}`;
+
+            // Display report
+            document.getElementById('reportContent').textContent = report;
+            document.getElementById('report').classList.remove('hidden');
+
+            // Generate pie chart for combined sales
+            if (chartInstance) chartInstance.destroy();
+            const ctx = document.getElementById('salesChart').getContext('2d');
+            chartInstance = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: ['Cash Sales', 'Card Sales', 'UPI Sales'],
+                    datasets: [{
+                        data: [totalCashSales, totalCardSales, totalUpiSales],
+                        backgroundColor: ['#34D399', '#3B82F6', '#F59E0B'],
+                        borderColor: ['#ffffff', '#ffffff', '#ffffff'],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { position: 'top' },
+                        title: { display: true, text: 'Combined Sales Distribution by Payment Method' }
+                    }
+                }
+            });
+
+            // Store report data for PDF generation
+            window.reportData = {
+                today,
+                dkTotalSales, dkCashSales, dkCardSales, dkUpiSales, dkCashPurchases, dkNetCash,
+                tniaTotalSales, tniaCashSales, tniaCardSales, tniaUpiSales, tniaCashPurchases, tniaNetCash,
+                totalSales, totalCashSales, totalCardSales, totalUpiSales, totalNetCash
+            };
+        }
+
+        function downloadReport() {
+            const { today, dkTotalSales, dkCashSales, dkCardSales, dkUpiSales, dkCashPurchases, dkNetCash,
+                    tniaTotalSales, tniaCashSales, tniaCardSales, tniaUpiSales, tniaCashPurchases, tniaNetCash,
+                    totalSales, totalCashSales, totalCardSales, totalUpiSales, totalNetCash } = window.reportData || {};
+
+            if (!window.reportData) {
+                alert('Please generate a report first!');
+                return;
+            }
+
+            const doc = new jsPDF();
+            // Title
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(16);
+            doc.text(`Daily Sales Report - ${today}`, 20, 20);
+
+            let y = 30;
+            // Dakshin Kitchen
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(14);
+            doc.text('Dakshin Kitchen', 20, y);
+            y += 10;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.text('Sales Summary', 25, y);
+            y += 7;
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            doc.text(`Total Sales: ₹${dkTotalSales.toFixed(2)}`, 30, y);
+            y += 7;
+            doc.text(`Cash: ₹${dkCashSales.toFixed(2)}`, 35, y);
+            y += 7;
+            doc.text(`Card: ₹${dkCardSales.toFixed(2)}`, 35, y);
+            y += 7;
+            doc.text(`UPI: ₹${dkUpiSales.toFixed(2)}`, 35, y);
+            y += 10;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.text('Cash Reconciliation', 25, y);
+            y += 7;
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            doc.text(`Cash Sales: ₹${dkCashSales.toFixed(2)}`, 30, y);
+            y += 7;
+            doc.text(`Cash Purchases: ₹${dkCashPurchases.toFixed(2)}`, 30, y);
+            y += 7;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.text(`Net Cash to Owner: ₹${dkNetCash.toFixed(2)}`, 25, y);
+
+            y += 15;
+            // The New Ice Age
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(14);
+            doc.text('The New Ice Age', 20, y);
+            y += 10;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.text('Sales Summary', 25, y);
+            y += 7;
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            doc.text(`Total Sales: ₹${tniaTotalSales.toFixed(2)}`, 30, y);
+            y += 7;
+            doc.text(`Cash: ₹${tniaCashSales.toFixed(2)}`, 35, y);
+            y += 7;
+            doc.text(`Card: ₹${tniaCardSales.toFixed(2)}`, 35, y);
+            y += 7;
+            doc.text(`UPI: ₹${tniaUpiSales.toFixed(2)}`, 35, y);
+            y += 10;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.text('Cash Reconciliation', 25, y);
+            y += 7;
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            doc.text(`Cash Sales: ₹${tniaCashSales.toFixed(2)}`, 30, y);
+            y += 7;
+            doc.text(`Cash Purchases: ₹${tniaCashPurchases.toFixed(2)}`, 30, y);
+            y += 7;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.text(`Net Cash to Owner: ₹${tniaNetCash.toFixed(2)}`, 25, y);
+
+            y += 15;
+            // Overall Sales Summary
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(14);
+            doc.text('Overall Sales Summary', 20, y);
+            y += 10;
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            doc.text(`Total Combined Sales: ₹${totalSales.toFixed(2)}`, 25, y);
+            y += 7;
+            doc.text(`Cash: ₹${totalCashSales.toFixed(2)}`, 30, y);
+            y += 7;
+            doc.text(`Card: ₹${totalCardSales.toFixed(2)}`, 30, y);
+            y += 7;
+            doc.text(`UPI: ₹${totalUpiSales.toFixed(2)}`, 30, y);
+            y += 7;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.text(`Total Net Cash to Owner: ₹${totalNetCash.toFixed(2)}`, 25, y);
+
+            doc.save(`sales_report_${today}.pdf`);
+        }
+
+        function resetForm() {
+            document.getElementById('dkCashSales').value = '';
+            document.getElementById('dkCardSales').value = '';
+            document.getElementById('dkUpiSales').value = '';
+            document.getElementById('dkCashPurchases').value = '';
+            document.getElementById('tniaCashSales').value = '';
+            document.getElementById('tniaCardSales').value = '';
+            document.getElementById('tniaUpiSales').value = '';
+            document.getElementById('tniaCashPurchases').value = '';
+            document.getElementById('report').classList.add('hidden');
+            if (chartInstance) {
+                chartInstance.destroy();
+                chartInstance = null;
+            }
+            window.reportData = null;
+        }
+    </script>
+</body>
+</html>
